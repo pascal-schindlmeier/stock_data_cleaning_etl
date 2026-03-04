@@ -1,0 +1,49 @@
+# main_config.yaml
+
+# Modus 1: Datenbank Update (ETL Pipeline via APIs)
+database_update:
+  run_update: true
+  
+  settings:
+    base_currency: "EUR"  # Zielwährung für alle Assets
+    storage_dir: "data" # Verzeichnis für den lokalen Cache (Parquet)
+    master_file: "data/master_data.parquet" # Einzelne gebündelte Out-Datei optional, ansonsten werden sie in storage_dir getrennt gespeichert
+    
+  assets:
+    stocks:
+      - ticker: "AAPL"
+        currency: "USD"
+      - ticker: "MSFT"
+        currency: "USD"
+      - ticker: "SAP.DE"
+        currency: "EUR"
+        
+    etfs:
+      - ticker: "VWCE.DE"
+        currency: "EUR"
+        
+    cryptos:
+      - ticker: "BTC-USD"
+        currency: "USD"
+      - ticker: "ETH-USD"
+        currency: "USD"
+
+
+# Modus 2: CSV Export aus lokalen Daten (Keine API Calls)
+csv_export:
+  run_export: true
+  
+  query:
+    start_date: "2020-01-01"  # Optional, für Filterung (YYYY-MM-DD)
+    end_date: "2026-12-31"    # Optional, für Filterung (YYYY-MM-DD)
+    tickers_to_export: ["ALL"] # Welche Ticker exportiert werden sollen. Bei "ALL" werden alle exportiert.
+    
+    # Neues Feature: Frequenz-Steuerung
+    # frequency: "daily" | "weekly" | "monthly" | "yearly"
+    # position: "start" | "mid" | "end" (nur relevant für non-daily)
+    # Beispiele: weekly + end = Freitagskurse; monthly + start = Erster Tag des Monats
+    frequency: "daily" 
+    position: "end"
+
+  export_settings:
+    export_path: "data/export_filtered.csv"
