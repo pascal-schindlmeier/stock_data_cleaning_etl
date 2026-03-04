@@ -4,7 +4,7 @@ import numpy as np
 from unittest.mock import patch
 import os
 
-from src.api_client import fetch_yfinance_data, update_ticker_data
+from src.api_client import fetch_yfinance_data, update_ticker_data, resolve_yahoo_ticker
 
 @pytest.fixture
 def mock_yf_download_full():
@@ -107,3 +107,39 @@ def test_update_ticker_data_incremental(mock_download, mock_yf_download_incremen
     mock_download.assert_called_once()
     call_kwargs = mock_download.call_args[1]
     assert call_kwargs["start"] == "2023-01-06" # Last_date + 1 Tag
+
+
+def test_resolve_yahoo_ticker_prefers_explicit_ticker():
+    with patch('src.api_client._run_yf_search') as mock_search, patch('src.api_client._run_yf_lookup') as mock_lookup:
+        resolved = resolve_yahoo_ticker(ticker='VWCE.DE', isin='IE00BK5BQT80', wkn='A2PKXG')
+
+        assert resolved == 'VWCE.DE'
+        mock_search.assert_not_called()
+        mock_lookup.assert_not_called()
+
+
+def test_resolve_yahoo_ticker_uses_isin_search_first():
+    with patch('src.api_client._run_yf_search', return_value='VWCE.DE') as mock_search, patch('src.api_client._run_yf_lookup') as mock_lookup:
+        resolved = resolve_yahoo_ticker(isin='IE00BK5BQT80')
+
+        assert resolved == 'VWCE.DE'
+        mock_search.assert_called_once_with('IE00BK5BQT80')
+        mock_lookup.assert_not_called()
+
+
+def test_resolve_yahoo_ticker_falls_back_to_wkn_lookup():
+    with patch('src.api_client._run_yf_search', return_value=None) as mock_search, patch('src.api_client._run_yf_lookup', return_value='EUNL.DE') as mock_lookup:
+        resolved = resolve_yahoo_ticker(wkn='A1JX52')
+
+        assert resolved == 'EUNL.DE'
+        mock_search.assert_called_once_with('A1JX52')
+        mock_lookup.assert_called_once_with('A1JX52')
+
+
+def test_resolve_yahoo_ticker_returns_none_if_no_identifier():
+    with patch('src.api_client._run_yf_search') as mock_search, patch('src.api_client._run_yf_lookup') as mock_lookup:
+        resolved = resolve_yahoo_ticker()
+
+        assert resolved is None
+        mock_search.assert_not_called()
+        mock_lookup.assert_not_called()

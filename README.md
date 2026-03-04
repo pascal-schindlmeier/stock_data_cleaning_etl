@@ -72,7 +72,10 @@ Die Steuerung erfolgt ausschließlich über die `config.yaml`. Sie ist in zwei H
 Hier definierst du, welche Assets geladen und verarbeitet werden sollen.
 - **run_update**: `true` aktiviert den Download/Update Prozess.
 - **base_currency**: Zielwährung (z.B. "EUR"). Fremdwährungen werden automatisch konvertiert.
-- **Assets**: Listen für `stocks`, `etfs`, `cryptos`. Gib jeweils `ticker` (yfinance Symbol) und `currency` an.
+- **Assets**: Listen für `stocks`, `etfs`, `cryptos`. Gib jeweils `currency` und entweder:
+  - `ticker` (empfohlen, direktes Yahoo Symbol wie `AAPL`, `VWCE.DE`, `BTC-USD`)
+  - oder `isin` / `wkn` (wird per `yfinance` Search/Lookup auf ein Yahoo Symbol aufgelöst)
+  - Wenn `ticker` gesetzt ist, hat dieser immer Priorität.
 
 ### 2. `csv_export` (Data Access)
 Hier definierst du, wie Daten für externe Tools (Excel, R, Matlab) exportiert werden.
@@ -90,6 +93,11 @@ database_update:
     stocks:
       - ticker: "AAPL"
         currency: "USD"
+    etfs:
+      - isin: "IE00BK5BQT80"
+        currency: "EUR"
+      - wkn: "A1JX52"
+        currency: "EUR"
 
 csv_export:
   run_export: true
@@ -97,6 +105,8 @@ csv_export:
     start_date: "2023-01-01"
     tickers_to_export: ["AAPL"]
 ```
+
+Hinweis: Nicht jedes `ISIN`/`WKN` Ergebnis ist eindeutig (mehrere Börsenplätze). Wenn du einen passenden Treffer gefunden hast, ist es stabiler, den aufgelösten Yahoo Ticker explizit in die Config zu übernehmen.
 
 ---
 

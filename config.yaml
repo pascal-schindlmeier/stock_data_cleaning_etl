@@ -11,16 +11,21 @@ database_update:
     
   assets:
     stocks:
-      - ticker: "AAPL"
-        currency: "USD"
-      - ticker: "MSFT"
-        currency: "USD"
-      - ticker: "SAP.DE"
+      - ticker: "DE0007664039"
+        currency: "EUR"
+      - ticker: "CNE100000296"
         currency: "EUR"
         
     etfs:
-      - ticker: "VWCE.DE"
-        currency: "EUR"
+      - ticker: "IE00B4L5Y983"
+        currency: "USD"
+      - ticker: "IE00B4L5YC18"
+        currency: "USD"
+      # Alternativ statt `ticker` auch `isin` oder `wkn` nutzen:
+      # - isin: "IE00BK5BQT80"
+      #   currency: "EUR"
+      # - wkn: "A2PKXG"
+      #   currency: "EUR"
         
     cryptos:
       - ticker: "BTC-USD"
@@ -35,15 +40,15 @@ csv_export:
   
   query:
     start_date: "2020-01-01"  # Optional, für Filterung (YYYY-MM-DD)
-    end_date: "2026-12-31"    # Optional, für Filterung (YYYY-MM-DD)
+    end_date: "2025-12-31"    # Optional, für Filterung (YYYY-MM-DD)
     tickers_to_export: ["ALL"] # Welche Ticker exportiert werden sollen. Bei "ALL" werden alle exportiert.
     
     # Neues Feature: Frequenz-Steuerung
     # frequency: "daily" | "weekly" | "monthly" | "yearly"
     # position: "start" | "mid" | "end" (nur relevant für non-daily)
     # Beispiele: weekly + end = Freitagskurse; monthly + start = Erster Tag des Monats
-    frequency: "daily" 
-    position: "end"
+    frequency: "weekly" 
+    position: "start"
 
   export_settings:
     export_path: "data/export_filtered.csv"

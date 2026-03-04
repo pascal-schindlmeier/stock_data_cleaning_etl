@@ -4,7 +4,7 @@ import os
 import pandas as pd
 from typing import Dict, Any
 
-from src.api_client import update_ticker_data
+from src.api_client import update_ticker_data, resolve_yahoo_ticker
 from src.data_cleaner import standardize_timezone, remove_crypto_weekends, handle_missing_data, detect_outliers
 from src.currency_converter import convert_to_eur
 
@@ -52,14 +52,24 @@ def run_database_update(config: Dict[str, Any]) -> None:
     # 1. Sammeln aller Ticker Definitionen aus der YAML
     all_assets = []
     
-    for stock in assets.get('stocks', []):
-        all_assets.append({'ticker': stock['ticker'], 'currency': stock['currency'], 'asset_class': 'Stock'})
-        
-    for etf in assets.get('etfs', []):
-         all_assets.append({'ticker': etf['ticker'], 'currency': etf['currency'], 'asset_class': 'ETF'})
-         
-    for crypto in assets.get('cryptos', []):
-        all_assets.append({'ticker': crypto['ticker'], 'currency': crypto['currency'], 'asset_class': 'Crypto'})
+    def append_assets(asset_list: list, asset_class: str) -> None:
+        for item in asset_list:
+            currency = item.get('currency')
+            if not currency:
+                logger.warning(f"Skipping {asset_class} entry without currency: {item}")
+                continue
+
+            all_assets.append({
+                'ticker': item.get('ticker'),
+                'isin': item.get('isin'),
+                'wkn': item.get('wkn'),
+                'currency': currency,
+                'asset_class': asset_class
+            })
+
+    append_assets(assets.get('stocks', []), 'Stock')
+    append_assets(assets.get('etfs', []), 'ETF')
+    append_assets(assets.get('cryptos', []), 'Crypto')
 
     logger.info(f"Loaded {len(all_assets)} assets to update.")
     
@@ -91,7 +101,20 @@ def run_database_update(config: Dict[str, Any]) -> None:
     processed_dfs = []
 
     for asset in all_assets:
-        ticker = asset['ticker']
+        input_identifier = asset.get('ticker') or asset.get('isin') or asset.get('wkn')
+        ticker = resolve_yahoo_ticker(
+            ticker=asset.get('ticker'),
+            isin=asset.get('isin'),
+            wkn=asset.get('wkn')
+        )
+
+        if not ticker:
+            logger.warning(f"Skipping asset '{input_identifier}' because no Yahoo symbol was resolved.")
+            continue
+
+        if input_identifier and input_identifier != ticker:
+            logger.info(f"Resolved '{input_identifier}' to Yahoo ticker '{ticker}'.")
+
         currency = asset['currency']
         asset_class = asset['asset_class']
         
@@ -185,21 +208,26 @@ def apply_resampling(df: pd.DataFrame, freq: str, pos: str) -> pd.DataFrame:
                 
             # Complex apply
             logger.info("Resampling to Mid-Month (nearest to 15th)...")
-            return df.groupby('Ticker', group_keys=False).resample('M').apply(nearest_to_15th)
+            resampled = df.groupby('Ticker', group_keys=False).resample('ME').apply(nearest_to_15th)
+            # Ensure we don't return an integer index like the bug
+            # For this specific apply, Ticker is omitted when group_keys=False
+            # Wait, best to use the generic flow
+            rule = 'ME'
+            agg_func = 'mid'
             
         else:
-            rule = 'M' # Month End
+            rule = 'ME' # Month End
             agg_func = 'last'
             
     elif freq == 'yearly':
         if pos == 'start':
-            rule = 'AS'
+            rule = 'YS'
             agg_func = 'first'
         elif pos == 'mid':
-            rule = 'BA-JUN' # Business Year End June
+            rule = 'BYE-JUN' # Business Year End June
             agg_func = 'last'
         else:
-            rule = 'A'
+            rule = 'YE'
             agg_func = 'last'
             
     if rule:
@@ -212,33 +240,26 @@ def apply_resampling(df: pd.DataFrame, freq: str, pos: str) -> pd.DataFrame:
         
         if agg_func == 'first':
             resampled = grouped.resample(rule).first()
+        elif agg_func == 'mid':
+            def nearest_to_15th(x):
+                if x.empty: return None
+                # with MultiIndex in apply, x.index could be MultiIndex. But within resample apply, x is usually just Date index.
+                # Actually, safe approach is fallback to standard daily index nearest
+                idx = (x.index.day - 15).abs().argmin()
+                return x.iloc[idx]
+            resampled = grouped.resample(rule).apply(nearest_to_15th)
         else:
             resampled = grouped.resample(rule).last()
             
         # Cleanup: Drop rows that are fully NaN (e.g. gaps in resampling)
         resampled = resampled.dropna(subset=['Close'])
         
-        # The index is now (Ticker, Date). We usually want Ticker as column.
-        # But if we group_keys=True (default), we get Ticker in index. 
-        # 'Ticker' column might be lost or duplicated depending on agg.
-        # .first() keeps columns.
-        
-        # Restore structure
-        resampled = resampled.reset_index(level=0, drop=True) # Drop Ticker from Index
-        # Ensure Ticker column is correct (it should be preserved by first/last if included in the group? No, grouping column is excluded)
-        # Actually groupby('Ticker').resample() moves Ticker to index level 0.
-        # The 'Ticker' column inside the dataframe disappears from value columns usually.
-        # So we need to restore it from the index.
-        
-        resampled['Ticker'] = resampled.index.get_level_values(0) if 'Ticker' not in resampled.columns else resampled['Ticker']
-        
-        # Fix: reset_index above dropped it.
-        # Let's redo:
-        # grouped.resample(...) returns DF with (Ticker, Date) index.
-        # The distinct columns are aggregated.
-        # Ticker column is NOT in columns.
-        
-        return resampled.reset_index(level=0) # Moves Ticker from index to column
+        # The index is now (Ticker, Date). We want 'Date' as index and 'Ticker' as a regular column.
+        # Ensure we don't have duplicated Ticker column if pandas kept it
+        if 'Ticker' in resampled.columns:
+            resampled = resampled.drop(columns=['Ticker'])
+            
+        return resampled.reset_index(level=0)
 
 
 def run_csv_export(config: Dict[str, Any]) -> None:
